@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Cloud, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
@@ -29,6 +29,10 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
 
     const inspectSession = async (nextSession: Session | null) => {
       if (!active) return
+      if (nextSession && loadingUser.current === nextSession.user.id) {
+        setSession(nextSession)
+        return
+      }
       setSession(nextSession)
       setCloudCandidate(null)
       setCloudLoaded(false)
@@ -75,7 +79,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     return () => window.clearTimeout(timer)
   }, [localData, session, syncEnabled])
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!supabase || !email.trim() || !password) return
     setBusy(true)
