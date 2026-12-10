@@ -21,10 +21,12 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const [error, setError] = useState('')
   const [cloudCandidate, setCloudCandidate] = useState<WorkspaceData | null>(null)
   const [cloudLoaded, setCloudLoaded] = useState(false)
+  const [cloudLoadFailed, setCloudLoadFailed] = useState(false)
   const [syncEnabled, setSyncEnabled] = useState(false)
   const [foreignLocalData, setForeignLocalData] = useState(false)
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
 
   useEffect(() => {
     if (!supabase) return
@@ -78,7 +80,10 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     if (!session || !syncEnabled || !supabase) return
     const timer = window.setTimeout(() => {
       setSyncStatus('Sincronizando…')
-      void saveCloudWorkspace(session.user.id, localData)
+      const snapshot = localData
+      saveQueue.current = saveQueue.current
+        .catch(() => undefined)
+        .then(() => saveCloudWorkspace(session.user.id, snapshot))
         .then(() => setSyncStatus('Sincronizado com sua conta.'))
         .catch(() => setSyncStatus('Não foi possível sincronizar. Seus dados locais continuam preservados.'))
     }, 800)
@@ -142,6 +147,22 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     try { window.localStorage.setItem(LOCAL_OWNER_KEY, session?.user.id || '') } catch { /* local sync can still proceed */ }
   }
 
+  const retryCloudLoad = async () => {
+    if (!session) return
+    setBusy(true)
+    setError('')
+    try {
+      const remote = await loadCloudWorkspace(session.user.id)
+      setCloudCandidate(remote)
+      setCloudLoadFailed(false)
+      setCloudLoaded(true)
+    } catch {
+      setError('A consulta ainda falhou. Seus dados locais não foram enviados.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const keepLocal = () => {
     setError('')
     markLocalOwner()
@@ -193,7 +214,8 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     <div className="account-heading"><Cloud size={17}/><b>Conta e sincronização</b></div>
     {session ? <>
       <p className="account-email">Conectado como <strong>{session.user.email}</strong></p>
-      {cloudLoaded && !syncEnabled && (foreignLocalData
+      {cloudLoadFailed && <div className="sync-choice"><p>A leitura da nuvem falhou. Por segurança, não enviaremos dados locais até confirmar o estado da conta.</p><button type="button" onClick={retryCloudLoad} disabled={busy}><RefreshCw size={14}/> Tentar novamente</button></div>}
+      {cloudLoaded && !cloudLoadFailed && !syncEnabled && (foreignLocalData
         ? <div className="sync-choice">
             <p>Este navegador contém dados associados a outra conta. Por segurança, não vamos enviá-los para esta conta.</p>
             {cloudCandidate
