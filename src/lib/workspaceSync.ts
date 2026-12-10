@@ -6,7 +6,12 @@ export type WorkspaceData = {
   wellness: Record<string, unknown>
 }
 
-export async function loadCloudWorkspace(userId: string): Promise<WorkspaceData | null> {
+export type CloudWorkspace = {
+  data: WorkspaceData
+  updatedAt: string
+}
+
+export async function loadCloudWorkspace(userId: string): Promise<CloudWorkspace | null> {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error('O Supabase ainda não está configurado neste ambiente.')
   }
@@ -14,28 +19,53 @@ export async function loadCloudWorkspace(userId: string): Promise<WorkspaceData 
 
   const { data, error } = await supabase
     .from('user_workspaces')
-    .select('data')
+    .select('data, updated_at')
     .eq('user_id', userId)
     .maybeSingle()
 
   if (error) throw error
-  return (data?.data as WorkspaceData | undefined) ?? null
+  return data
+    ? { data: data.data as WorkspaceData, updatedAt: data.updated_at }
+    : null
 }
 
-export async function saveCloudWorkspace(userId: string, workspace: WorkspaceData): Promise<void> {
+/**
+ * Grava com controle otimista de versão. Se outro dispositivo alterar o
+ * documento desde a última leitura, a atualização é recusada para evitar
+ * sobrescrever silenciosamente dados mais recentes.
+ */
+export async function saveCloudWorkspace(
+  userId: string,
+  workspace: WorkspaceData,
+  expectedUpdatedAt: string | null,
+): Promise<string> {
   if (!isSupabaseConfigured || !supabase) {
     throw new Error('O Supabase ainda não está configurado neste ambiente.')
   }
   if (!userId) throw new Error('É necessário estar autenticado para salvar os dados.')
 
-  const { error } = await supabase.from('user_workspaces').upsert(
-    {
-      user_id: userId,
-      data: workspace,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' },
-  )
+  const updatedAt = new Date().toISOString()
+
+  if (expectedUpdatedAt) {
+    const { data, error } = await supabase
+      .from('user_workspaces')
+      .update({ data: workspace, updated_at: updatedAt })
+      .eq('user_id', userId)
+      .eq('updated_at', expectedUpdatedAt)
+      .select('updated_at')
+      .maybeSingle()
+
+    if (error) throw error
+    if (!data) throw new Error('CONFLICT: o espaço de trabalho foi alterado em outro dispositivo.')
+    return data.updated_at
+  }
+
+  const { data, error } = await supabase
+    .from('user_workspaces')
+    .insert({ user_id: userId, data: workspace, updated_at: updatedAt })
+    .select('updated_at')
+    .single()
 
   if (error) throw error
+  return data.updated_at
 }
