@@ -146,8 +146,15 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     }
   }
 
-  const markLocalOwner = () => {
-    try { window.localStorage.setItem(LOCAL_OWNER_KEY, session?.user.id || '') } catch { /* local sync can still proceed */ }
+  const markLocalOwner = (): boolean => {
+    try {
+      if (!session?.user.id) return false
+      window.localStorage.setItem(LOCAL_OWNER_KEY, session.user.id)
+      return true
+    } catch {
+      setError('O navegador não conseguiu registrar a conta deste dispositivo. A sincronização foi bloqueada para proteger seus dados.')
+      return false
+    }
   }
 
   const retryCloudLoad = async () => {
@@ -168,23 +175,22 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
 
   const keepLocal = () => {
     setError('')
-    markLocalOwner()
+    if (!markLocalOwner()) return
     setSyncEnabled(true)
     setSyncStatus('Preparando envio dos dados deste dispositivo…')
   }
 
   const useCloud = () => {
-    if (!cloudCandidate) return
+    if (!cloudCandidate || !markLocalOwner()) return
     onUseCloud(cloudCandidate)
-    markLocalOwner()
     setError('')
     setSyncEnabled(true)
     setSyncStatus('Carregando os dados da nuvem…')
   }
 
   const startEmptyWorkspace = () => {
+    if (!markLocalOwner()) return
     onUseCloud({ tasks: [], wellness: {} })
-    markLocalOwner()
     setError('')
     setSyncEnabled(true)
     setSyncStatus('Preparando seu espaço de trabalho vazio…')
