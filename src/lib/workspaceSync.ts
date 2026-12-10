@@ -44,7 +44,8 @@ export async function saveCloudWorkspace(
   }
   if (!userId) throw new Error('É necessário estar autenticado para salvar os dados.')
 
-  const updatedAt = new Date().toISOString()
+  const previousTime = expectedUpdatedAt ? new Date(expectedUpdatedAt).getTime() : 0
+  const updatedAt = new Date(Math.max(Date.now(), previousTime + 1)).toISOString()
 
   if (expectedUpdatedAt) {
     const { data, error } = await supabase
@@ -66,6 +67,11 @@ export async function saveCloudWorkspace(
     .select('updated_at')
     .single()
 
-  if (error) throw error
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error('CONFLICT: outro dispositivo criou o espaço de trabalho primeiro.')
+    }
+    throw error
+  }
   return data.updated_at
 }
