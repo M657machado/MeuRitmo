@@ -246,7 +246,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
 
   return <article className="account-card">
     <div className="account-heading"><Cloud size={17}/><b>Conta e sincronização</b></div>
-    {session ? <>
+    {session && mode !== 'recovery' ? <>
       <p className="account-email">Conectado como <strong>{session.user.email}</strong></p>
       {cloudLoadFailed && <div className="sync-choice"><p>A leitura da nuvem falhou. Por segurança, não enviaremos dados locais até confirmar o estado da conta.</p><button type="button" onClick={retryCloudLoad} disabled={busy}><RefreshCw size={14}/> Tentar novamente</button></div>}
       {cloudLoaded && !cloudLoadFailed && !syncEnabled && (foreignLocalData
