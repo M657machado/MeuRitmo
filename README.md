@@ -8,7 +8,8 @@ Um organizador de rotina gentil e prático: capture tarefas por texto ou voz, or
 - Categorias, prioridades e datas.
 - Separação de várias ações capturadas no mesmo texto.
 - Ditado em português nos navegadores compatíveis, sempre com revisão antes de salvar.
-- Visões Hoje, Próximas, Todas, Concluídas e Modo Começar.
+- Visões Hoje (inclui tarefas atrasadas), Próximas, Todas, Concluídas e Modo Começar.
+- Identificação visual de tarefas atrasadas para que não fiquem escondidas fora da lista do dia.
 - Check-in diário de humor e energia.
 - Exportação e restauração de backup JSON para proteger os dados locais.
 
