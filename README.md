@@ -25,7 +25,7 @@ npm run dev
 
 ## Dados e backups
 
-Nesta versão, tarefas e check-ins ficam no armazenamento local do navegador e neste dispositivo. Limpar os dados do navegador ou trocar de dispositivo pode apagar ou tornar os registros indisponíveis. Use **Exportar backup** regularmente e guarde o arquivo em local seguro.
+Sem configurar e conectar uma conta, tarefas e check-ins ficam somente no armazenamento local do navegador. Depois do login e da escolha explícita de sincronização, o espaço de trabalho também é gravado no Supabase. A cópia local continua sendo mantida; limpar os dados do navegador pode remover essa cópia. Use **Exportar backup** regularmente e guarde o arquivo em local seguro.
 
 A restauração substitui os dados atuais do dispositivo pelos dados do arquivo selecionado. O aplicativo valida o formato do backup e pede confirmação antes de substituir.
 
