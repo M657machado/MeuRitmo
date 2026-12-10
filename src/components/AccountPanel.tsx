@@ -59,12 +59,12 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       setForeignLocalData(Boolean(previousOwner && previousOwner !== userId))
       try {
         const remote = await loadCloudWorkspace(userId)
-        if (!active) return
+        if (!active || loadingUser.current !== userId) return
         setCloudCandidate(remote)
         cloudVersion.current = remote?.updatedAt ?? null
         setCloudLoaded(true)
       } catch {
-        if (!active) return
+        if (!active || loadingUser.current !== userId) return
         setError('Não foi possível consultar a nuvem. Verifique a conexão e tente novamente.')
         setCloudLoadFailed(true)
         setCloudLoaded(true)
@@ -175,13 +175,16 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     if (!session) return
     setBusy(true)
     setError('')
+    const userId = session.user.id
     try {
-      const remote = await loadCloudWorkspace(session.user.id)
+      const remote = await loadCloudWorkspace(userId)
+      if (loadingUser.current !== userId) return
       setCloudCandidate(remote)
       cloudVersion.current = remote?.updatedAt ?? null
       setCloudLoadFailed(false)
       setCloudLoaded(true)
     } catch {
+      if (loadingUser.current !== userId) return
       setError('A consulta ainda falhou. Seus dados locais não foram enviados.')
     } finally {
       setBusy(false)
