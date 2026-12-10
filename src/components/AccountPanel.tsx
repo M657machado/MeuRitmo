@@ -1,0 +1,201 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { Cloud, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
+import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { loadCloudWorkspace, saveCloudWorkspace, type WorkspaceData } from '../lib/workspaceSync'
+
+type Props = {
+  localData: WorkspaceData
+  onUseCloud: (data: WorkspaceData) => void
+}
+
+export default function AccountPanel({ localData, onUseCloud }: Props) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [cloudCandidate, setCloudCandidate] = useState<WorkspaceData | null>(null)
+  const [cloudLoaded, setCloudLoaded] = useState(false)
+  const [syncEnabled, setSyncEnabled] = useState(false)
+  const [syncStatus, setSyncStatus] = useState('')
+  const loadingUser = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+
+    const inspectSession = async (nextSession: Session | null) => {
+      if (!active) return
+      setSession(nextSession)
+      setCloudCandidate(null)
+      setCloudLoaded(false)
+      setSyncEnabled(false)
+      setSyncStatus('')
+      if (!nextSession) {
+        loadingUser.current = null
+        return
+      }
+      const userId = nextSession.user.id
+      if (loadingUser.current === userId) return
+      loadingUser.current = userId
+      try {
+        const remote = await loadCloudWorkspace(userId)
+        if (!active) return
+        setCloudCandidate(remote)
+        setCloudLoaded(true)
+      } catch {
+        if (!active) return
+        setError('Não foi possível consultar a nuvem. Verifique a conexão e tente novamente.')
+        setCloudLoaded(true)
+      }
+    }
+
+    void supabase.auth.getSession().then(({ data }) => inspectSession(data.session))
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      void inspectSession(nextSession)
+    })
+
+    return () => {
+      active = false
+      listener.subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!session || !syncEnabled || !supabase) return
+    const timer = window.setTimeout(() => {
+      setSyncStatus('Sincronizando…')
+      void saveCloudWorkspace(session.user.id, localData)
+        .then(() => setSyncStatus('Sincronizado com sua conta.'))
+        .catch(() => setSyncStatus('Não foi possível sincronizar. Seus dados locais continuam preservados.'))
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [localData, session, syncEnabled])
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!supabase || !email.trim() || !password) return
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      if (mode === 'signup') {
+        const { data, error: authError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        })
+        if (authError) throw authError
+        if (!data.session) {
+          setMessage('Cadastro iniciado. Confira seu e-mail para confirmar a conta e depois entre no MeuRitmo.')
+        } else {
+          setMessage('Conta criada. Estamos preparando seus dados.')
+        }
+      } else {
+        const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        if (authError) throw authError
+        setMessage('Acesso realizado. Escolha como deseja iniciar a sincronização.')
+      }
+      setPassword('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível autenticar. Confira os dados e tente novamente.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const resetPassword = async () => {
+    if (!supabase || !email.trim()) {
+      setError('Informe seu e-mail para receber o link de recuperação.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      })
+      if (resetError) throw resetError
+      setMessage('Se o endereço estiver cadastrado, você receberá um e-mail com as instruções de recuperação.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível solicitar a recuperação agora.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const keepLocal = () => {
+    setError('')
+    setSyncEnabled(true)
+    setSyncStatus('Preparando envio dos dados deste dispositivo…')
+  }
+
+  const useCloud = () => {
+    if (!cloudCandidate) return
+    onUseCloud(cloudCandidate)
+    setError('')
+    setSyncEnabled(true)
+    setSyncStatus('Carregando os dados da nuvem…')
+  }
+
+  const signOut = async () => {
+    if (!supabase) return
+    setBusy(true)
+    setSyncEnabled(false)
+    try {
+      const { error: signOutError } = await supabase.auth.signOut()
+      if (signOutError) throw signOutError
+      setMessage('Você saiu da conta. Os dados já salvos neste navegador permanecem no dispositivo.')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível sair da conta.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    return <article className="account-card">
+      <div className="account-heading"><ShieldCheck size={17}/><b>Conta e sincronização</b></div>
+      <p>Configure a URL e a chave pública do Supabase no arquivo .env.local para ativar o acesso à conta.</p>
+      <small>Nunca use a chave service_role no navegador ou no repositório.</small>
+    </article>
+  }
+
+  return <article className="account-card">
+    <div className="account-heading"><Cloud size={17}/><b>Conta e sincronização</b></div>
+    {session ? <>
+      <p className="account-email">Conectado como <strong>{session.user.email}</strong></p>
+      {cloudLoaded && !syncEnabled && (cloudCandidate
+        ? <div className="sync-choice">
+            <p>Encontramos dados associados a esta conta. Escolha qual conjunto deseja manter para evitar substituir informações sem confirmação.</p>
+            <button type="button" onClick={useCloud} disabled={busy}><Cloud size={14}/> Usar dados da nuvem</button>
+            <button type="button" className="secondary-action" onClick={keepLocal} disabled={busy}><RefreshCw size={14}/> Manter dados deste dispositivo</button>
+          </div>
+        : <div className="sync-choice">
+            <p>Esta conta ainda não tem um espaço de trabalho na nuvem.</p>
+            <button type="button" onClick={keepLocal}><Cloud size={14}/> Enviar meus dados para a nuvem</button>
+          </div>
+      )}
+      {syncEnabled && <p className="sync-status" role="status">{syncStatus || 'Sincronização ativada.'}</p>}
+      <button type="button" className="account-logout" onClick={signOut} disabled={busy}><LogOut size={14}/> Sair da conta</button>
+      <small>Ao sair, os dados sincronizados permanecem na sua conta e a cópia local permanece neste dispositivo.</small>
+    </> : <>
+      <p>Acesse sua conta para guardar tarefas e check-ins e continuar em outros dispositivos.</p>
+      <form className="account-form" onSubmit={submit}>
+        <label>E-mail<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="voce@exemplo.com" required/></label>
+        <label>Senha<input type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="Mínimo de 8 caracteres" required/></label>
+        <button type="submit" disabled={busy || !email.trim() || password.length < 8}>{mode === 'signup' ? <UserPlus size={14}/> : <LogIn size={14}/>} {busy ? 'Aguarde…' : mode === 'signup' ? 'Criar conta' : 'Entrar'}</button>
+      </form>
+      <div className="account-links">
+        <button type="button" onClick={() => {setMode(mode === 'login' ? 'signup' : 'login');setError('');setMessage('')}}>{mode === 'login' ? 'Criar uma conta' : 'Já tenho uma conta'}</button>
+        {mode === 'login' && <button type="button" onClick={resetPassword} disabled={busy}>Esqueci minha senha</button>}
+      </div>
+    </>}
+    {message && <p className="account-message" role="status">{message}</p>}
+    {error && <p className="account-error" role="alert">{error}</p>}
+  </article>
+}
