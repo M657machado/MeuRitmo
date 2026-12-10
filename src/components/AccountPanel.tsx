@@ -9,9 +9,10 @@ const LOCAL_OWNER_KEY = 'meuritmo.workspace.owner.v1'
 type Props = {
   localData: WorkspaceData
   onUseCloud: (data: WorkspaceData) => void
+  isValidCloudData: (data: WorkspaceData) => boolean
 }
 
-export default function AccountPanel({ localData, onUseCloud }: Props) {
+export default function AccountPanel({ localData, onUseCloud, isValidCloudData }: Props) {
   const [session, setSession] = useState<Session | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -205,7 +206,12 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   }
 
   const useCloud = () => {
-    if (!cloudCandidate || !markLocalOwner()) return
+    if (!cloudCandidate) return
+    if (!isValidCloudData(cloudCandidate.data)) {
+      setError('Os dados encontrados na nuvem não têm o formato esperado. Escolha os dados deste dispositivo ou restaure um backup válido.')
+      return
+    }
+    if (!markLocalOwner()) return
     onUseCloud(cloudCandidate.data)
     setError('')
     setSyncEnabled(true)
