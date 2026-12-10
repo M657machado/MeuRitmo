@@ -1,6 +1,6 @@
 # Base comercial — configuração Supabase
 
-Esta etapa prepara a infraestrutura para contas e sincronização. A aplicação continua funcionando localmente enquanto as variáveis Supabase não forem configuradas; nenhum dado do diário é enviado para a nuvem nesta etapa.
+A branch de autenticação adiciona cadastro, login, recuperação de senha e sincronização do espaço de trabalho. O fluxo só funciona depois de aplicar as migrations e configurar as variáveis públicas do Supabase. Sem essas configurações, o aplicativo continua funcionando localmente.
 
 ## 1. Criar o projeto
 
@@ -18,22 +18,31 @@ A chave anon/publishable é destinada ao cliente. A segurança dos dados depende
 
 ## 3. Configurar autenticação
 
-Antes de liberar cadastro público, configure no Supabase:
-- Site URL e Redirect URLs para os domínios reais de desenvolvimento e produção.
-- Confirmação de e-mail e modelos de e-mail.
-- Provedor de e-mail transacional adequado para produção.
-- Política de senha e proteção contra abuso.
+Configure no Supabase:
+- **Authentication → URL Configuration**: Site URL e Redirect URLs. Para desenvolvimento local, inclua `http://localhost:5173`; depois adicione o domínio definitivo de produção.
+- **Authentication → Providers → Email**: habilite o provedor e defina se a confirmação de e-mail será obrigatória.
+- Revise os modelos de confirmação e recuperação de senha.
+- Defina limites contra abuso e política de senha adequada.
 
-Não habilite produção usando URLs provisórias.
+Não habilite produção usando URLs provisórias. Se a confirmação de e-mail estiver ativa, a pessoa precisa confirmar o endereço antes do primeiro login.
 
 ## Modelo de dados
 
 `public.daily_entries` é a estrutura inicial da versão anterior. A nova tabela `public.user_workspaces` guarda um documento JSON por conta, com tarefas e check-ins. A chave primária `user_id` garante um espaço por usuário. Row Level Security (RLS) exige autenticação e restringe leitura, inclusão, alteração e exclusão a `auth.uid() = user_id`. O código de acesso a essa tabela está em `src/lib/workspaceSync.ts`.
 
-## Migração dos dados locais
+## Fluxo de conta e sincronização
 
-A sincronização automática e a migração do LocalStorage para a nuvem **ainda não estão ativadas na interface**. A migration e as funções de acesso ao espaço de trabalho estão preparadas, mas não conecte o app a uma conta real nem apague os dados locais até concluirmos o fluxo de autenticação, a escolha entre dados locais e da nuvem e os testes. Não conecte o app a uma conta real nem apague os dados locais até implementarmos e testarmos a importação, a resolução de conflitos e o backup de segurança.
+Na branch de implementação:
+1. A pessoa cria uma conta ou entra com e-mail e senha; também pode solicitar recuperação de senha.
+2. Após o login, o app consulta o espaço de trabalho remoto.
+3. Se já houver dados na nuvem, a pessoa escolhe explicitamente entre carregar a cópia remota ou enviar a cópia deste dispositivo.
+4. Se ainda não houver espaço remoto, a pessoa confirma o envio dos dados locais.
+5. Depois da escolha, alterações são sincronizadas automaticamente após uma pequena pausa.
+
+O app registra qual conta é proprietária dos dados locais neste navegador. Se outra conta entrar no mesmo dispositivo, os dados locais não serão enviados para ela automaticamente. A sincronização usa controle otimista de versão: se outro dispositivo alterar o espaço desde a última leitura, a gravação é interrompida para evitar sobrescrita silenciosa e a pessoa precisa atualizar a leitura.
+
+**Importante:** esta implementação ainda está em revisão numa pull request. Não considere a sincronização validada em produção. Antes de usar dados importantes, mantenha um backup JSON e teste login, confirmação de e-mail, recuperação, troca de conta, dois dispositivos e falhas de rede.
 
 ## Antes de cobrar
 
-Ainda serão necessários: fluxo completo de autenticação e recuperação de conta, sincronização com tratamento de falhas, testes automatizados e manuais, política de privacidade e termos revisados, processo de exclusão/exportação de dados, monitoramento, domínio e ambiente de produção. Pagamentos só devem entrar depois desses requisitos.
+Ainda serão necessários: testes automatizados e manuais, revisão de segurança e RLS, política de privacidade e termos, processo de exclusão de conta e dados, monitoramento, domínio e ambiente de produção. Também será necessário validar conflitos simultâneos em vários dispositivos. Pagamentos só devem entrar depois desses requisitos.
