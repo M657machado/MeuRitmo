@@ -4,7 +4,7 @@ import { Cloud, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-r
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { loadCloudWorkspace, saveCloudWorkspace, type WorkspaceData } from '../lib/workspaceSync'
 
-type Props = {
+const LOCAL_OWNER_KEY = 'meuritmo.workspace.owner.v1'\n\ntype Props = {
   localData: WorkspaceData
   onUseCloud: (data: WorkspaceData) => void
 }
@@ -19,7 +19,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const [error, setError] = useState('')
   const [cloudCandidate, setCloudCandidate] = useState<WorkspaceData | null>(null)
   const [cloudLoaded, setCloudLoaded] = useState(false)
-  const [syncEnabled, setSyncEnabled] = useState(false)
+  const [syncEnabled, setSyncEnabled] = useState(false)\n  const [foreignLocalData, setForeignLocalData] = useState(false)
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
 
@@ -39,12 +39,15 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       setSyncEnabled(false)
       setSyncStatus('')
       if (!nextSession) {
+        setForeignLocalData(false)
         loadingUser.current = null
         return
       }
       const userId = nextSession.user.id
       if (loadingUser.current === userId) return
       loadingUser.current = userId
+      const previousOwner = window.localStorage.getItem(LOCAL_OWNER_KEY)
+      setForeignLocalData(Boolean(previousOwner && previousOwner !== userId))
       try {
         const remote = await loadCloudWorkspace(userId)
         if (!active) return
@@ -132,8 +135,13 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     }
   }
 
+  const markLocalOwner = () => {
+    try { window.localStorage.setItem(LOCAL_OWNER_KEY, session?.user.id || '') } catch { /* local sync can still proceed */ }
+  }
+
   const keepLocal = () => {
     setError('')
+    markLocalOwner()
     setSyncEnabled(true)
     setSyncStatus('Preparando envio dos dados deste dispositivo…')
   }
@@ -141,9 +149,18 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const useCloud = () => {
     if (!cloudCandidate) return
     onUseCloud(cloudCandidate)
+    markLocalOwner()
     setError('')
     setSyncEnabled(true)
     setSyncStatus('Carregando os dados da nuvem…')
+  }
+
+  const startEmptyWorkspace = () => {
+    onUseCloud({ tasks: [], wellness: {} })
+    markLocalOwner()
+    setError('')
+    setSyncEnabled(true)
+    setSyncStatus('Preparando seu espaço de trabalho vazio…')
   }
 
   const signOut = async () => {
@@ -173,16 +190,23 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     <div className="account-heading"><Cloud size={17}/><b>Conta e sincronização</b></div>
     {session ? <>
       <p className="account-email">Conectado como <strong>{session.user.email}</strong></p>
-      {cloudLoaded && !syncEnabled && (cloudCandidate
+      {cloudLoaded && !syncEnabled && (foreignLocalData
         ? <div className="sync-choice">
-            <p>Encontramos dados associados a esta conta. Escolha qual conjunto deseja manter para evitar substituir informações sem confirmação.</p>
-            <button type="button" onClick={useCloud} disabled={busy}><Cloud size={14}/> Usar dados da nuvem</button>
-            <button type="button" className="secondary-action" onClick={keepLocal} disabled={busy}><RefreshCw size={14}/> Manter dados deste dispositivo</button>
+            <p>Este navegador contém dados associados a outra conta. Por segurança, não vamos enviá-los para esta conta.</p>
+            {cloudCandidate
+              ? <button type="button" onClick={useCloud} disabled={busy}><Cloud size={14}/> Usar dados desta conta</button>
+              : <button type="button" onClick={startEmptyWorkspace} disabled={busy}><Cloud size={14}/> Começar com um espaço vazio</button>}
           </div>
-        : <div className="sync-choice">
-            <p>Esta conta ainda não tem um espaço de trabalho na nuvem.</p>
-            <button type="button" onClick={keepLocal}><Cloud size={14}/> Enviar meus dados para a nuvem</button>
-          </div>
+        : cloudCandidate
+          ? <div className="sync-choice">
+              <p>Encontramos dados associados a esta conta. Escolha qual conjunto deseja manter para evitar substituir informações sem confirmação.</p>
+              <button type="button" onClick={useCloud} disabled={busy}><Cloud size={14}/> Usar dados da nuvem</button>
+              <button type="button" className="secondary-action" onClick={keepLocal} disabled={busy}><RefreshCw size={14}/> Manter dados deste dispositivo</button>
+            </div>
+          : <div className="sync-choice">
+              <p>Esta conta ainda não tem um espaço de trabalho na nuvem.</p>
+              <button type="button" onClick={keepLocal}><Cloud size={14}/> Enviar meus dados para a nuvem</button>
+            </div>
       )}
       {syncEnabled && <p className="sync-status" role="status">{syncStatus || 'Sincronização ativada.'}</p>}
       <button type="button" className="account-logout" onClick={signOut} disabled={busy}><LogOut size={14}/> Sair da conta</button>
