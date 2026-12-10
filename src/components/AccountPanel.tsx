@@ -4,7 +4,9 @@ import { Cloud, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-r
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { loadCloudWorkspace, saveCloudWorkspace, type WorkspaceData } from '../lib/workspaceSync'
 
-const LOCAL_OWNER_KEY = 'meuritmo.workspace.owner.v1'\n\ntype Props = {
+const LOCAL_OWNER_KEY = 'meuritmo.workspace.owner.v1'
+
+type Props = {
   localData: WorkspaceData
   onUseCloud: (data: WorkspaceData) => void
 }
@@ -19,7 +21,8 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const [error, setError] = useState('')
   const [cloudCandidate, setCloudCandidate] = useState<WorkspaceData | null>(null)
   const [cloudLoaded, setCloudLoaded] = useState(false)
-  const [syncEnabled, setSyncEnabled] = useState(false)\n  const [foreignLocalData, setForeignLocalData] = useState(false)
+  const [syncEnabled, setSyncEnabled] = useState(false)
+  const [foreignLocalData, setForeignLocalData] = useState(false)
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
 
