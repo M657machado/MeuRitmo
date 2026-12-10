@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Cloud, LogIn, LogOut, RefreshCw, ShieldCheck, UserPlus } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
-import { loadCloudWorkspace, saveCloudWorkspace, type WorkspaceData } from '../lib/workspaceSync'
+import { loadCloudWorkspace, saveCloudWorkspace, type CloudWorkspace, type WorkspaceData } from '../lib/workspaceSync'
 
 const LOCAL_OWNER_KEY = 'meuritmo.workspace.owner.v1'
 
@@ -19,7 +19,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [cloudCandidate, setCloudCandidate] = useState<WorkspaceData | null>(null)
+  const [cloudCandidate, setCloudCandidate] = useState<CloudWorkspace | null>(null)
   const [cloudLoaded, setCloudLoaded] = useState(false)
   const [cloudLoadFailed, setCloudLoadFailed] = useState(false)
   const [syncEnabled, setSyncEnabled] = useState(false)
@@ -27,6 +27,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const cloudVersion = useRef<string | null>(null)
 
   useEffect(() => {
     if (!supabase) return
@@ -40,6 +41,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       }
       setSession(nextSession)
       setCloudCandidate(null)
+      cloudVersion.current = null
       setCloudLoaded(false)
       setCloudLoadFailed(false)
       setSyncEnabled(false)
@@ -59,6 +61,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
         const remote = await loadCloudWorkspace(userId)
         if (!active) return
         setCloudCandidate(remote)
+        cloudVersion.current = remote?.updatedAt ?? null
         setCloudLoaded(true)
       } catch {
         if (!active) return
@@ -86,9 +89,20 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       const snapshot = localData
       saveQueue.current = saveQueue.current
         .catch(() => undefined)
-        .then(() => saveCloudWorkspace(session.user.id, snapshot))
-        .then(() => setSyncStatus('Sincronizado com sua conta.'))
-        .catch(() => setSyncStatus('Não foi possível sincronizar. Seus dados locais continuam preservados.'))
+        .then(async () => {
+          const nextVersion = await saveCloudWorkspace(session.user.id, snapshot, cloudVersion.current)
+          cloudVersion.current = nextVersion
+          setSyncStatus('Sincronizado com sua conta.')
+        })
+        .catch((cause: unknown) => {
+          if (cause instanceof Error && cause.message.startsWith('CONFLICT:')) {
+            setSyncEnabled(false)
+            setCloudLoadFailed(true)
+            setSyncStatus('Outro dispositivo atualizou seus dados. Atualize a leitura antes de continuar.')
+          } else {
+            setSyncStatus('Não foi possível sincronizar. Seus dados locais continuam preservados.')
+          }
+        })
     }, 800)
     return () => window.clearTimeout(timer)
   }, [localData, session, syncEnabled])
@@ -164,6 +178,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     try {
       const remote = await loadCloudWorkspace(session.user.id)
       setCloudCandidate(remote)
+      cloudVersion.current = remote?.updatedAt ?? null
       setCloudLoadFailed(false)
       setCloudLoaded(true)
     } catch {
@@ -182,7 +197,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
 
   const useCloud = () => {
     if (!cloudCandidate || !markLocalOwner()) return
-    onUseCloud(cloudCandidate)
+    onUseCloud(cloudCandidate.data)
     setError('')
     setSyncEnabled(true)
     setSyncStatus('Carregando os dados da nuvem…')
@@ -190,6 +205,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
 
   const startEmptyWorkspace = () => {
     if (!markLocalOwner()) return
+    cloudVersion.current = null
     onUseCloud({ tasks: [], wellness: {} })
     setError('')
     setSyncEnabled(true)
