@@ -15,7 +15,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
   const [session, setSession] = useState<Session | null>(null)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [mode, setMode] = useState<'login' | 'signup' | 'recovery'>('login')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -72,7 +72,8 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     }
 
     void supabase.auth.getSession().then(({ data }) => inspectSession(data.session))
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === 'PASSWORD_RECOVERY') setMode('recovery')
       void inspectSession(nextSession)
     })
 
@@ -114,7 +115,12 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     setError('')
     setMessage('')
     try {
-      if (mode === 'signup') {
+      if (mode === 'recovery') {
+        const { error: updateError } = await supabase.auth.updateUser({ password })
+        if (updateError) throw updateError
+        setMessage('Senha atualizada com sucesso.')
+        setMode('login')
+      } else if (mode === 'signup') {
         const { data, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -267,12 +273,12 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
     </> : <>
       <p>Acesse sua conta para guardar tarefas e check-ins e continuar em outros dispositivos.</p>
       <form className="account-form" onSubmit={submit}>
-        <label>E-mail<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="voce@exemplo.com" required/></label>
-        <label>Senha<input type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="Mínimo de 8 caracteres" required/></label>
-        <button type="submit" disabled={busy || !email.trim() || password.length < 8}>{mode === 'signup' ? <UserPlus size={14}/> : <LogIn size={14}/>} {busy ? 'Aguarde…' : mode === 'signup' ? 'Criar conta' : 'Entrar'}</button>
+        {mode !== 'recovery' && <label>E-mail<input type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="voce@exemplo.com" required/></label>}
+        <label>{mode === 'recovery' ? 'Nova senha' : 'Senha'}<input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={8} value={password} onChange={event => setPassword(event.target.value)} placeholder="Mínimo de 8 caracteres" required/></label>
+        <button type="submit" disabled={busy || (mode !== 'recovery' && !email.trim()) || password.length < 8}>{mode === 'signup' ? <UserPlus size={14}/> : <LogIn size={14}/>} {busy ? 'Aguarde…' : mode === 'signup' ? 'Criar conta' : mode === 'recovery' ? 'Salvar nova senha' : 'Entrar'}</button>
       </form>
       <div className="account-links">
-        <button type="button" onClick={() => {setMode(mode === 'login' ? 'signup' : 'login');setError('');setMessage('')}}>{mode === 'login' ? 'Criar uma conta' : 'Já tenho uma conta'}</button>
+        {mode !== 'recovery' && <button type="button" onClick={() => {setMode(mode === 'login' ? 'signup' : 'login');setError('');setMessage('')}}>{mode === 'login' ? 'Criar uma conta' : 'Já tenho uma conta'}</button>}
         {mode === 'login' && <button type="button" onClick={resetPassword} disabled={busy}>Esqueci minha senha</button>}
       </div>
     </>}
