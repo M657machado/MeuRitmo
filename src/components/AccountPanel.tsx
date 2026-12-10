@@ -41,6 +41,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       setSession(nextSession)
       setCloudCandidate(null)
       setCloudLoaded(false)
+      setCloudLoadFailed(false)
       setSyncEnabled(false)
       setSyncStatus('')
       if (!nextSession) {
@@ -51,7 +52,8 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       const userId = nextSession.user.id
       if (loadingUser.current === userId) return
       loadingUser.current = userId
-      const previousOwner = window.localStorage.getItem(LOCAL_OWNER_KEY)
+      let previousOwner: string | null = null
+      try { previousOwner = window.localStorage.getItem(LOCAL_OWNER_KEY) } catch { /* ignore unavailable local storage */ }
       setForeignLocalData(Boolean(previousOwner && previousOwner !== userId))
       try {
         const remote = await loadCloudWorkspace(userId)
@@ -61,6 +63,7 @@ export default function AccountPanel({ localData, onUseCloud }: Props) {
       } catch {
         if (!active) return
         setError('Não foi possível consultar a nuvem. Verifique a conexão e tente novamente.')
+        setCloudLoadFailed(true)
         setCloudLoaded(true)
       }
     }
