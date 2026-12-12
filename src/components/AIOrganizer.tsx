@@ -70,7 +70,7 @@ export default function AIOrganizer({ onAddSteps }: Props) {
           estimatedMinutes: Math.max(2, Math.min(15, Number(step.estimatedMinutes) || 5)),
           gentleTip: String(step.gentleTip || ''),
           category: String(step.category || 'Pessoal'),
-          priority: ['Alta', 'Normal', 'Baixa'].includes(String(step.priority)) ? step.priority : 'Normal',
+          priority: (['Alta', 'Normal', 'Baixa'].includes(String(step.priority)) ? String(step.priority) : 'Normal') as AIPlanStep['priority'],
           whyFirst: String(step.whyFirst || ''),
         })).filter((step: AIPlanStep) => step.title.trim()),
       }
