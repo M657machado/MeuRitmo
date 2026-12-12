@@ -69,7 +69,7 @@ export default function AIOrganizer({ onAddSteps }: Props) {
     recognition.continuous = false
     recognition.onresult = event => {
       const transcript = Array.from(event.results).map(result => result[0].transcript).join(' ').trim()
-      if (transcript) setStory(current => (current ? current + ' ' : '') + transcript).slice(0, 4000)
+      if (transcript) setStory(current => ((current ? current + ' ' : '') + transcript).slice(0, 4000))
       setVoiceMessage('Confira o texto reconhecido. Você pode editar antes de organizar.')
     }
     recognition.onerror = () => {
