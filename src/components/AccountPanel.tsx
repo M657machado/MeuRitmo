@@ -27,6 +27,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
   const [foreignLocalData, setForeignLocalData] = useState(false)
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
+  const syncGeneration = useRef(0)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const cloudVersion = useRef<string | null>(null)
 
@@ -40,6 +41,8 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
         setSession(nextSession)
         return
       }
+      syncGeneration.current += 1
+      const generation = syncGeneration.current
       setSession(nextSession)
       setCloudCandidate(null)
       cloudVersion.current = null
@@ -60,12 +63,12 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
       setForeignLocalData(Boolean(previousOwner && previousOwner !== userId))
       try {
         const remote = await loadCloudWorkspace(userId)
-        if (!active || loadingUser.current !== userId) return
+        if (!active || syncGeneration.current !== generation || loadingUser.current !== userId) return
         setCloudCandidate(remote)
         cloudVersion.current = remote?.updatedAt ?? null
         setCloudLoaded(true)
       } catch {
-        if (!active || loadingUser.current !== userId) return
+        if (!active || syncGeneration.current !== generation || loadingUser.current !== userId) return
         setError('Não foi possível consultar a nuvem. Verifique a conexão e tente novamente.')
         setCloudLoadFailed(true)
         setCloudLoaded(true)
@@ -80,23 +83,31 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
 
     return () => {
       active = false
+      syncGeneration.current += 1
       listener.subscription.unsubscribe()
     }
   }, [])
 
   useEffect(() => {
     if (!session || !syncEnabled || !supabase) return
+    const userId = session.user.id
+    const generation = syncGeneration.current
     const timer = window.setTimeout(() => {
+      if (generation !== syncGeneration.current) return
       setSyncStatus('Sincronizando…')
       const snapshot = localData
       saveQueue.current = saveQueue.current
         .catch(() => undefined)
         .then(async () => {
-          const nextVersion = await saveCloudWorkspace(session.user.id, snapshot, cloudVersion.current)
+          // Descarta gravações que ficaram na fila após troca de conta ou encerramento da sessão.
+          if (generation !== syncGeneration.current) return
+          const nextVersion = await saveCloudWorkspace(userId, snapshot, cloudVersion.current)
+          if (generation !== syncGeneration.current) return
           cloudVersion.current = nextVersion
           setSyncStatus('Sincronizado com sua conta.')
         })
         .catch((cause: unknown) => {
+          if (generation !== syncGeneration.current) return
           if (cause instanceof Error && cause.message.startsWith('CONFLICT:')) {
             setSyncEnabled(false)
             setCloudLoadFailed(true)
@@ -230,6 +241,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
   const signOut = async () => {
     if (!supabase) return
     setBusy(true)
+    syncGeneration.current += 1
     setSyncEnabled(false)
     try {
       const { error: signOutError } = await supabase.auth.signOut()
