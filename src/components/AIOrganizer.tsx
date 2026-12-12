@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Brain, Check, ChevronDown, ChevronUp, LoaderCircle, Sparkles, WandSparkles } from 'lucide-react'
+import { Brain, Check, ChevronDown, ChevronUp, LoaderCircle, Mic, Sparkles, Volume2, WandSparkles } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
 export type AIPlanStep = {
@@ -21,6 +21,24 @@ type Props = {
   onAddSteps: (steps: AIPlanStep[]) => void
 }
 
+type Recognition = {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
+  onerror: (() => void) | null
+  onend: (() => void) | null
+  start: () => void
+}
+
+const speechRecognition = () => {
+  const browser = window as unknown as {
+    SpeechRecognition?: new () => Recognition
+    webkitSpeechRecognition?: new () => Recognition
+  }
+  return browser.SpeechRecognition || browser.webkitSpeechRecognition
+}
+
 const energyOptions = [
   { value: 'low', label: 'Estou com pouca energia' },
   { value: 'normal', label: 'Minha energia está razoável' },
@@ -34,8 +52,40 @@ export default function AIOrganizer({ onAddSteps }: Props) {
   const [plan, setPlan] = useState<AIPlan | null>(null)
   const [selected, setSelected] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [voiceMessage, setVoiceMessage] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  const dictate = () => {
+    const Constructor = speechRecognition()
+    if (!Constructor) {
+      setVoiceMessage('Ditado por voz não disponível neste navegador. Você pode escrever seu relato.')
+      return
+    }
+    const recognition = new Constructor()
+    recognition.lang = 'pt-BR'
+    recognition.interimResults = false
+    recognition.continuous = false
+    recognition.onresult = event => {
+      const transcript = Array.from(event.results).map(result => result[0].transcript).join(' ').trim()
+      if (transcript) setStory(current => (current ? current + ' ' : '') + transcript).slice(0, 4000)
+      setVoiceMessage('Confira o texto reconhecido. Você pode editar antes de organizar.')
+    }
+    recognition.onerror = () => {
+      setListening(false)
+      setVoiceMessage('Não foi possível captar sua fala. Confira a permissão do microfone.')
+    }
+    recognition.onend = () => setListening(false)
+    try {
+      setListening(true)
+      setVoiceMessage('Estou ouvindo… fale naturalmente.')
+      recognition.start()
+    } catch {
+      setListening(false)
+      setVoiceMessage('Não foi possível iniciar o microfone.')
+    }
+  }
 
   const organize = async () => {
     if (!story.trim() || busy) return
@@ -103,6 +153,12 @@ export default function AIOrganizer({ onAddSteps }: Props) {
     {open && <div className="ai-organizer-body">
       <label className="ai-story-label" htmlFor="ai-story">Escreva como vier. Não precisa organizar as ideias antes.</label>
       <textarea id="ai-story" value={story} onChange={event => setStory(event.target.value)} maxLength={4000} rows={5} placeholder="Ex.: Estou com muita coisa acumulada. Preciso resolver contas, arrumar a casa, responder mensagens e ainda estou preocupada com uma consulta..." />
+      <div className="ai-voice-row">
+        <button type="button" className={listening ? 'ai-mic-button listening' : 'ai-mic-button'} onClick={dictate} disabled={busy}>
+          <Mic size={15}/>{listening ? 'Ouvindo…' : 'Ditar relato'}
+        </button>
+        {voiceMessage && <span><Volume2 size={13}/>{voiceMessage}</span>}
+      </div>
       <div className="ai-organizer-controls">
         <label>Como está sua energia?
           <select value={energy} onChange={event => setEnergy(event.target.value as typeof energy)}>
