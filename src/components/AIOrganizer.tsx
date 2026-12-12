@@ -189,7 +189,7 @@ export default function AIOrganizer({ onAddSteps }: Props) {
         </div>
         <button type="button" className="ai-add-steps" onClick={addSelected} disabled={!selected.length}><Check size={16}/> Adicionar {selected.length} {selected.length === 1 ? 'etapa' : 'etapas'} às minhas tarefas</button>
       </div>}
-      <small className="ai-privacy-note">Seu relato é enviado com segurança à IA para gerar o plano. Evite incluir senhas ou dados pessoais sensíveis.</small>
+      <small className="ai-privacy-note">Seu relato é enviado ao serviço de IA configurado no Supabase e não é salvo no histórico do MeuRitmo. Evite incluir senhas ou dados pessoais sensíveis.</small>
     </div>}
   </section>
 }
