@@ -76,9 +76,10 @@ Deno.serve(async (request) => {
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) return jsonResponse({ error: "Sua sessão expirou. Entre novamente." }, 401);
 
-    const body = await request.json().catch(() => ({}));
+    const payload: unknown = await request.json().catch(() => ({}));
+    const body = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    const energy = (["low", "normal", "urgent"].includes(body.energyLevel) ? body.energyLevel : "normal") as EnergyLevel;
+    const energy = (["low", "normal", "urgent"].includes(String(body.energyLevel)) ? body.energyLevel : "normal") as EnergyLevel;
     if (!text) return jsonResponse({ error: "Escreva ou dite o que está passando pela sua cabeça." }, 400);
     if (text.length > 4000) return jsonResponse({ error: "O texto ficou muito longo. Envie até 4.000 caracteres por vez." }, 413);
 
