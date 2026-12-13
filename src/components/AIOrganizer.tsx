@@ -152,12 +152,16 @@ export default function AIOrganizer({ onAddSteps }: Props) {
     </button>
     {open && <div className="ai-organizer-body">
       <label className="ai-story-label" htmlFor="ai-story">Escreva como vier. Não precisa organizar as ideias antes.</label>
-      <textarea id="ai-story" value={story} onChange={event => setStory(event.target.value)} maxLength={4000} rows={5} placeholder="Ex.: Estou com muita coisa acumulada. Preciso resolver contas, arrumar a casa, responder mensagens e ainda estou preocupada com uma consulta..." />
+      <textarea id="ai-story" value={story} onChange={event => { setStory(event.target.value); setPlan(null); setError(''); setNotice('') }} maxLength={4000} rows={5} placeholder="Ex.: Estou com muita coisa acumulada. Preciso resolver contas, arrumar a casa, responder mensagens e ainda estou preocupada com uma consulta..." aria-describedby="ai-story-count ai-voice-status" />
+      <div className="ai-input-meta">
+        <small id="ai-story-count">{story.length}/4.000 caracteres</small>
+        <small>Compartilhe apenas o que se sentir confortável em enviar.</small>
+      </div>
       <div className="ai-voice-row">
-        <button type="button" className={listening ? 'ai-mic-button listening' : 'ai-mic-button'} onClick={dictate} disabled={busy}>
+        <button type="button" className={listening ? 'ai-mic-button listening' : 'ai-mic-button'} onClick={dictate} disabled={busy || listening} aria-pressed={listening}>
           <Mic size={15}/>{listening ? 'Ouvindo…' : 'Ditar relato'}
         </button>
-        {voiceMessage && <span><Volume2 size={13}/>{voiceMessage}</span>}
+        {voiceMessage && <span id="ai-voice-status" role="status" aria-live="polite"><Volume2 size={13}/>{voiceMessage}</span>}
       </div>
       <div className="ai-organizer-controls">
         <label>Como está sua energia?
