@@ -46,6 +46,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
       const generation = syncGeneration.current
       setSession(nextSession)
       setCloudCandidate(null)
+      setLocalBackupDownloaded(false)
       cloudVersion.current = null
       setCloudLoaded(false)
       setCloudLoadFailed(false)
