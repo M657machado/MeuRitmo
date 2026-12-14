@@ -26,6 +26,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
   const [syncEnabled, setSyncEnabled] = useState(false)
   const [foreignLocalData, setForeignLocalData] = useState(false)
   const [localBackupDownloaded, setLocalBackupDownloaded] = useState(false)
+  const [localBackupSnapshot, setLocalBackupSnapshot] = useState<string | null>(null)
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
   const syncGeneration = useRef(0)
@@ -47,6 +48,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
       setSession(nextSession)
       setCloudCandidate(null)
       setLocalBackupDownloaded(false)
+      setLocalBackupSnapshot(null)
       cloudVersion.current = null
       setCloudLoaded(false)
       setCloudLoadFailed(false)
@@ -213,6 +215,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
 
   const downloadLocalBackup = () => {
     try {
+      const snapshot = JSON.stringify(localData)
       const backup = { app: 'MeuRitmo', version: 1, exportedAt: new Date().toISOString(), data: localData }
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
@@ -224,6 +227,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setLocalBackupDownloaded(true)
+      setLocalBackupSnapshot(snapshot)
       setMessage('Backup local baixado. Guarde o arquivo em local seguro antes de continuar.')
       setError('')
     } catch {
@@ -240,8 +244,8 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
 
   const useCloud = () => {
     if (!cloudCandidate) return
-    if (foreignLocalData && !localBackupDownloaded) {
-      setError('Baixe primeiro uma cópia dos dados deste dispositivo para evitar perda de informações.')
+    if (foreignLocalData && (!localBackupDownloaded || localBackupSnapshot !== JSON.stringify(localData))) {
+      setError('Os dados locais mudaram desde o último backup. Baixe uma cópia atualizada antes de continuar.')
       return
     }
     if (!isValidCloudData(cloudCandidate.data)) {
@@ -256,8 +260,8 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
   }
 
   const startEmptyWorkspace = () => {
-    if (foreignLocalData && !localBackupDownloaded) {
-      setError('Baixe primeiro uma cópia dos dados deste dispositivo para evitar perda de informações.')
+    if (foreignLocalData && (!localBackupDownloaded || localBackupSnapshot !== JSON.stringify(localData))) {
+      setError('Os dados locais mudaram desde o último backup. Baixe uma cópia atualizada antes de continuar.')
       return
     }
     if (!markLocalOwner()) return
