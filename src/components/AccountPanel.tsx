@@ -25,6 +25,8 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
   const [cloudLoadFailed, setCloudLoadFailed] = useState(false)
   const [syncEnabled, setSyncEnabled] = useState(false)
   const [foreignLocalData, setForeignLocalData] = useState(false)
+  const [localBackupDownloaded, setLocalBackupDownloaded] = useState(false)
+  const [localBackupSnapshot, setLocalBackupSnapshot] = useState<string | null>(null)
   const [syncStatus, setSyncStatus] = useState('')
   const loadingUser = useRef<string | null>(null)
   const syncGeneration = useRef(0)
@@ -45,6 +47,8 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
       const generation = syncGeneration.current
       setSession(nextSession)
       setCloudCandidate(null)
+      setLocalBackupDownloaded(false)
+      setLocalBackupSnapshot(null)
       cloudVersion.current = null
       setCloudLoaded(false)
       setCloudLoadFailed(false)
@@ -209,6 +213,28 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
     }
   }
 
+  const downloadLocalBackup = () => {
+    try {
+      const snapshot = JSON.stringify(localData)
+      const backup = { app: 'MeuRitmo', version: 1, exportedAt: new Date().toISOString(), data: localData }
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `meuritmo-backup-antes-da-troca-de-conta-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setLocalBackupDownloaded(true)
+      setLocalBackupSnapshot(snapshot)
+      setMessage('Backup local baixado. Guarde o arquivo em local seguro antes de continuar.')
+      setError('')
+    } catch {
+      setError('Não foi possível baixar o backup. Seus dados locais foram mantidos; tente novamente antes de trocar de conta.')
+    }
+  }
+
   const keepLocal = () => {
     setError('')
     if (!markLocalOwner()) return
@@ -218,6 +244,10 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
 
   const useCloud = () => {
     if (!cloudCandidate) return
+    if (foreignLocalData && (!localBackupDownloaded || localBackupSnapshot !== JSON.stringify(localData))) {
+      setError('Os dados locais mudaram desde o último backup. Baixe uma cópia atualizada antes de continuar.')
+      return
+    }
     if (!isValidCloudData(cloudCandidate.data)) {
       setError('Os dados encontrados na nuvem não têm o formato esperado. Escolha os dados deste dispositivo ou restaure um backup válido.')
       return
@@ -230,6 +260,10 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
   }
 
   const startEmptyWorkspace = () => {
+    if (foreignLocalData && (!localBackupDownloaded || localBackupSnapshot !== JSON.stringify(localData))) {
+      setError('Os dados locais mudaram desde o último backup. Baixe uma cópia atualizada antes de continuar.')
+      return
+    }
     if (!markLocalOwner()) return
     cloudVersion.current = null
     onUseCloud({ tasks: [], wellness: {} })
@@ -266,6 +300,7 @@ export default function AccountPanel({ localData, onUseCloud, isValidCloudData }
     <div className="account-heading"><Cloud size={17}/><b>Conta e sincronização</b></div>
     {session && mode !== 'recovery' ? <>
       <p className="account-email">Conectado como <strong>{session.user.email}</strong></p>
+      {foreignLocalData && cloudLoaded && !cloudLoadFailed && <div className="sync-choice"><p>Antes de substituir os dados deste navegador, baixe uma cópia de segurança. Ela poderá ser restaurada depois, se necessário.</p><button type="button" onClick={downloadLocalBackup}><ShieldCheck size={14}/> {localBackupDownloaded ? 'Baixar backup novamente' : 'Baixar backup dos dados locais'}</button>{localBackupDownloaded && <small>Backup baixado nesta sessão. Agora você pode escolher os dados da conta.</small>}</div>}
       {cloudLoadFailed && <div className="sync-choice"><p>A leitura da nuvem falhou. Por segurança, não enviaremos dados locais até confirmar o estado da conta.</p><button type="button" onClick={retryCloudLoad} disabled={busy}><RefreshCw size={14}/> Tentar novamente</button></div>}
       {cloudLoaded && !cloudLoadFailed && !syncEnabled && (foreignLocalData
         ? <div className="sync-choice">

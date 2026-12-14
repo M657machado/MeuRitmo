@@ -5,7 +5,7 @@ A branch de autenticação adiciona cadastro, login, recuperação de senha e si
 ## 1. Criar o projeto
 
 1. Crie um projeto no Supabase e guarde a senha do banco em um gerenciador seguro.
-2. No painel do projeto, abra **SQL Editor** e execute, nesta ordem, os arquivos `supabase/migrations/20261125000100_create_daily_entries.sql` e `supabase/migrations/20261210000100_create_user_workspaces.sql`.
+2. No painel do projeto, abra **SQL Editor** e execute, nesta ordem, os arquivos `supabase/migrations/20261125000100_create_daily_entries.sql`, `supabase/migrations/20261210000100_create_user_workspaces.sql` e `supabase/migrations/20261211000100_create_ai_organize_quota.sql`.
 3. Em **Project Settings → API**, copie a Project URL e a chave pública/anon (ou publishable key compatível com o SDK).
 
 ## 2. Configurar o ambiente local
@@ -42,6 +42,21 @@ Na branch de implementação:
 O app registra qual conta é proprietária dos dados locais neste navegador. Se outra conta entrar no mesmo dispositivo, os dados locais não serão enviados para ela automaticamente. A sincronização usa controle otimista de versão: se outro dispositivo alterar o espaço desde a última leitura, a gravação é interrompida para evitar sobrescrita silenciosa e a pessoa precisa atualizar a leitura.
 
 **Importante:** esta implementação ainda está em revisão numa pull request. Não considere a sincronização validada em produção. Antes de usar dados importantes, mantenha um backup JSON e teste login, confirmação de e-mail, recuperação, troca de conta, dois dispositivos e falhas de rede.
+
+
+## Organização inteligente com IA
+
+A tela de acolhimento envia o relato para a Edge Function autenticada `organize`. A chave do Gemini fica exclusivamente nos segredos do Supabase; ela nunca deve ser colocada em `VITE_*`, no navegador ou no Git.
+
+1. Instale e autentique o [Supabase CLI](https://supabase.com/docs/guides/cli) no computador.
+2. Vincule a pasta do projeto ao projeto Supabase correto: `supabase link --project-ref SEU_PROJECT_REF`.
+3. Cadastre a chave do provedor como segredo: `supabase secrets set GEMINI_API_KEY=sua_chave`.
+4. Opcionalmente, escolha o modelo habilitado na sua conta: `supabase secrets set GEMINI_MODEL=gemini-2.5-flash`. O padrão pode ser alterado sem expor a chave no cliente.
+5. Publique a função: `supabase functions deploy organize`.
+
+A função exige sessão autenticada, valida o usuário no Supabase e limita a entrada a 4.000 caracteres. A migration cria um limite inicial de 10 organizações por conta/dia. A pessoa revisa e seleciona as etapas antes de adicioná-las à lista; o relato não é salvo automaticamente como tarefa.
+
+Se a função retornar erro de configuração, confira **Edge Functions → Secrets** no painel e confirme que a migration de limite diário foi aplicada. Nunca publique a chave Gemini no repositório ou no arquivo `.env.local` do frontend.
 
 ## Antes de cobrar
 
